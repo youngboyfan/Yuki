@@ -3488,6 +3488,332 @@ function Picture:Set(image)
 	return self
 end
 
+local StatBar = kind("StatBar")
+
+function Build:AddStatBar(flag, options)
+	flag, options = read(flag, options, "StatBar")
+	local self = newItem(self, StatBar, flag, options)
+	self.Max = options.Max or 100
+	local below = under(self, 28)
+	local barRole = options.Role or "Accent"
+	local rail = make("Frame", {
+		Size = UDim2.new(1, -128, 0, 14),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0, 0.5),
+		ClipsDescendants = true,
+		Paint = { BackgroundColor3 = "Field" },
+		Parent = below,
+	}, { corner(7), stroke("Text", 0.88) })
+	self.Fill = make("Frame", {
+		Size = UDim2.fromScale(0, 1),
+		Paint = { BackgroundColor3 = barRole },
+		Parent = rail,
+	}, { corner(7), gloss(90) })
+	self.BarLabel = make("TextLabel", {
+		Position = UDim2.fromOffset(6, 0),
+		Size = UDim2.new(1, -12, 1, 0),
+		FontFace = SEMIBOLD,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 2,
+		Paint = { TextColor3 = "Text" },
+		Parent = rail,
+	})
+	self.ValueLabel = make("TextLabel", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.new(0, 116, 1, 0),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Paint = { TextColor3 = barRole },
+		Parent = below,
+	})
+	self:Set(options.Value or 0, options.Max)
+	return self
+end
+
+function StatBar:Set(value, max)
+	self.Max = max or self.Max
+	self.Value = tonumber(value) or 0
+	local ratio = self.Max > 0 and math.clamp(self.Value / self.Max, 0, 1) or 0
+	tween(self.Fill, 0.35, { Size = UDim2.fromScale(ratio, 1) })
+	local format = self.Options.Format
+	local ok, text = false, nil
+	if type(format) == "function" then
+		ok, text = pcall(format, self.Value, self.Max, ratio)
+	end
+	if ok then
+		self.BarLabel.Text = tostring(text)
+	else
+		self.BarLabel.Text = `{commas(math.round(self.Value))} / {commas(self.Max)}`
+	end
+	local pct = math.round(ratio * 100)
+	self.ValueLabel.Text = `{pct}%`
+	return self
+end
+
+local DataTable = kind("Table")
+
+function Build:AddTable(title, options)
+	options = titled(title, options)
+	local self = newItem(self, DataTable, nil, options)
+	local height = options.Height or 120
+	local below = under(self, height)
+	local box = make("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		ClipsDescendants = true,
+		Paint = { BackgroundColor3 = "Field" },
+		Parent = below,
+	}, { corner(5), stroke("Text", 0.88) })
+	self.Layout = list(0)
+	self.Scroll = make("ScrollingFrame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		CanvasSize = UDim2.new(),
+		ScrollBarThickness = 3,
+		ScrollBarImageTransparency = 0,
+		TopImage = "rbxasset://textures/ui/Scroll/scroll-middle.png",
+		BottomImage = "rbxasset://textures/ui/Scroll/scroll-middle.png",
+		Paint = { ScrollBarImageColor3 = "Scroll" },
+		Parent = box,
+	}, { self.Layout })
+	quiet(self.Scroll)
+	self.Rows = {}
+	self.RowCount = 0
+	local headers = options.Headers or {}
+	if #headers > 0 then
+		local headerFrame = make("Frame", {
+			Size = UDim2.new(1, 0, 0, 24),
+			LayoutOrder = 0,
+			Paint = { BackgroundColor3 = "Section" },
+			Parent = self.Scroll,
+		})
+		for col, header in headers do
+			make("TextLabel", {
+				Position = UDim2.fromScale((col - 1) / #headers, 0),
+				Size = UDim2.fromScale(1 / #headers, 1),
+				FontFace = BOLD,
+				TextSize = 14,
+				Text = tostring(header),
+				Paint = { TextColor3 = "Heading" },
+				Parent = headerFrame,
+			})
+		end
+	end
+	for _, row in options.Rows or {} do
+		self:AddRow(row)
+	end
+	return self
+end
+
+function DataTable:AddRow(cells, role)
+	self.RowCount += 1
+	local headers = self.Options.Headers or {}
+	local cols = math.max(#cells, #headers, 1)
+	local rowFrame = make("Frame", {
+		Size = UDim2.new(1, 0, 0, 22),
+		LayoutOrder = self.RowCount,
+		BackgroundTransparency = self.RowCount % 2 == 0 and 0.5 or 1,
+		Paint = { BackgroundColor3 = "Row" },
+		Parent = self.Scroll,
+	})
+	local labels = {}
+	for col, cell in cells do
+		labels[col] = make("TextLabel", {
+			Position = UDim2.fromScale((col - 1) / cols, 0),
+			Size = UDim2.fromScale(1 / cols, 1),
+			TextSize = 14,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Text = tostring(cell),
+			Paint = { TextColor3 = col == 1 and (role or "Text") or "SubText" },
+			Parent = rowFrame,
+		})
+	end
+	local row = { Frame = rowFrame, Labels = labels }
+	table.insert(self.Rows, row)
+	self.Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		self.Scroll.CanvasSize = UDim2.fromOffset(0, native(self.Layout.AbsoluteContentSize.Y))
+	end)
+	return row
+end
+
+function DataTable:Clear()
+	for _, row in self.Rows do
+		row.Frame:Destroy()
+	end
+	self.Rows = {}
+	self.RowCount = 0
+	return self
+end
+
+function DataTable:SetRow(index, cells)
+	local row = self.Rows[index]
+	if not row then
+		return self
+	end
+	for col, cell in cells do
+		if row.Labels[col] then
+			row.Labels[col].Text = tostring(cell)
+		end
+	end
+	return self
+end
+
+local LivePanel = kind("LivePanel")
+
+function Build:AddLivePanel(title, options)
+	options = titled(title, options)
+	local self = newItem(self, LivePanel, nil, options)
+	local columns = options.Columns or 2
+	local rowHeight = options.RowHeight or 48
+	local rows = options.Rows or {}
+	local gridRows = math.ceil(#rows / columns)
+	local height = gridRows * rowHeight + (gridRows - 1) * 4 + 8
+	local below = under(self, height)
+	local grid = make("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Parent = below,
+	})
+	self.Cells = {}
+	for index, row in rows do
+		local col = (index - 1) % columns
+		local gridRow = math.floor((index - 1) / columns)
+		local cellFrame = make("Frame", {
+			Position = UDim2.new(col / columns, col > 0 and 2 or 0, 0, gridRow * (rowHeight + 4) + 4),
+			Size = UDim2.new(1 / columns, -4, 0, rowHeight),
+			Paint = { BackgroundColor3 = "Field" },
+			Parent = grid,
+		}, { corner(5), stroke("Text", 0.9) })
+		local valueLabel = make("TextLabel", {
+			Position = UDim2.fromOffset(8, 4),
+			Size = UDim2.new(1, -16, 0, 22),
+			FontFace = BOLD,
+			TextSize = 20,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = tostring(row.Value or "-"),
+			Paint = { TextColor3 = row.Role or "Accent" },
+			Parent = cellFrame,
+		})
+		local nameLabel = make("TextLabel", {
+			Position = UDim2.fromOffset(8, 26),
+			Size = UDim2.new(1, -16, 0, 16),
+			TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Text = tostring(row.Title or ""),
+			Paint = { TextColor3 = "SubText" },
+			Parent = cellFrame,
+		})
+		self.Cells[row.Key or row.Title or index] = {
+			Frame = cellFrame,
+			Value = valueLabel,
+			Name = nameLabel,
+		}
+	end
+	return self
+end
+
+function LivePanel:SetValue(key, value, colorRole)
+	local cell = self.Cells[key]
+	if not cell then
+		return self
+	end
+	cell.Value.Text = tostring(value)
+	if colorRole then
+		role(cell.Value, "TextColor3", colorRole, 0.2)
+	end
+	return self
+end
+
+local Badge = kind("Badge")
+
+function Build:AddBadge(title, options)
+	options = titled(title, options)
+	local self = newItem(self, Badge, nil, options)
+	local tags = options.Tags or { { Text = options.Text or "", Role = options.Role or "Accent" } }
+	local below = under(self, 26)
+	self.TagLayout = list(6, Enum.FillDirection.Horizontal)
+	self.TagLayout.Parent = below
+	self.Tags = {}
+	for _, tag in tags do
+		local pill_frame = make("Frame", {
+			Size = UDim2.fromOffset(0, 22),
+			AutomaticSize = Enum.AutomaticSize.X,
+			Paint = { BackgroundColor3 = tag.Role or "Accent" },
+			Parent = below,
+		}, { pill() })
+		make("UIPadding", {
+			PaddingLeft = UDim.new(0, 10),
+			PaddingRight = UDim.new(0, 10),
+			Parent = pill_frame,
+		})
+		make("TextLabel", {
+			Size = UDim2.fromScale(0, 1),
+			AutomaticSize = Enum.AutomaticSize.X,
+			FontFace = BOLD,
+			TextSize = 13,
+			Text = tostring(tag.Text),
+			TextColor3 = Color3.new(1, 1, 1),
+			Parent = pill_frame,
+		})
+		table.insert(self.Tags, pill_frame)
+	end
+	return self
+end
+
+local StatusGrid = kind("StatusGrid")
+
+function Build:AddStatusGrid(title, options)
+	options = titled(title, options)
+	local self = newItem(self, StatusGrid, nil, options)
+	local columns = options.Columns or 3
+	local items = options.Items or {}
+	local rowHeight = 44
+	local gridRows = math.ceil(#items / columns)
+	local height = gridRows * rowHeight + (gridRows - 1) * 2
+	local below = under(self, height)
+	self.Cells = {}
+	for index, item in items do
+		local col = (index - 1) % columns
+		local gridRow = math.floor((index - 1) / columns)
+		local cellFrame = make("Frame", {
+			Position = UDim2.new(col / columns, col > 0 and 1 or 0, 0, gridRow * (rowHeight + 2)),
+			Size = UDim2.new(1 / columns, -2, 0, rowHeight),
+			Paint = { BackgroundColor3 = "Field" },
+			Parent = below,
+		}, { corner(4) })
+		local valueLabel = make("TextLabel", {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 5),
+			Size = UDim2.new(1, -8, 0, 20),
+			FontFace = BOLD,
+			TextSize = 18,
+			Text = tostring(item.Value or "-"),
+			Paint = { TextColor3 = "Text" },
+			Parent = cellFrame,
+		})
+		local nameLabel = make("TextLabel", {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 26),
+			Size = UDim2.new(1, -8, 0, 14),
+			TextSize = 12,
+			Text = tostring(item.Title or ""),
+			Paint = { TextColor3 = "SubText" },
+			Parent = cellFrame,
+		})
+		local key = item.Key or item.Title or index
+		self.Cells[key] = { Frame = cellFrame, Value = valueLabel, Name = nameLabel }
+	end
+	return self
+end
+
+function StatusGrid:SetValue(key, value)
+	local cell = self.Cells[key]
+	if cell then
+		cell.Value.Text = tostring(value)
+	end
+	return self
+end
+
 local function restore(element)
 	local window, flag = element.Window, element.Flag
 	if not flag or not window.Ready or element.Kind == "Button" then
@@ -5704,6 +6030,186 @@ end
 
 local listeningStarted = false
 
+function Library:KeySystem(options)
+	options = options or {}
+	ensureGui()
+	local scale = Library.Scale
+	local shade = make("TextButton", {
+		Name = "KeyGate",
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 50,
+		BackgroundColor3 = Color3.new(),
+		Parent = gui,
+	})
+	shade.BackgroundTransparency = 0.3
+	local card = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, 20),
+		Size = UDim2.fromOffset(380, 0),
+		Active = true,
+		ClipsDescendants = true,
+		Paint = { BackgroundColor3 = "Panel" },
+		Parent = shade,
+	}, { corner(8), stroke("Button"), shadow(50, 0.2, 18) })
+	make("UIScale", { Scale = scale, Parent = card })
+	local top = 0
+	if options.Image then
+		local banner = make("ImageLabel", {
+			Size = UDim2.new(1, 0, 0, 100),
+			Image = assetImage(options.Image) or "",
+			ScaleType = Enum.ScaleType.Crop,
+			Parent = card,
+		}, { corner(8) })
+		make("Frame", {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.fromScale(0, 1),
+			Size = UDim2.new(1, 0, 0, 40),
+			Parent = banner,
+		}, { make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(1, 0) }), })
+		top = 100
+	end
+	local heading = make("TextLabel", {
+		Position = UDim2.fromOffset(20, top + 16),
+		Size = UDim2.new(1, -40, 0, 24),
+		FontFace = BOLD,
+		TextSize = 22,
+		Text = options.Title or "Key System",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Paint = { TextColor3 = "Text" },
+		Parent = card,
+	})
+	local subtitle = make("TextLabel", {
+		Position = UDim2.fromOffset(20, top + 42),
+		Size = UDim2.new(1, -40, 0, 16),
+		TextSize = 15,
+		Text = options.Subtitle or "Enter your key to continue.",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Paint = { TextColor3 = "SubText" },
+		Parent = card,
+	})
+	local inputBorder = stroke("Text", 0.75)
+	local inputBox = make("TextBox", {
+		Position = UDim2.fromOffset(20, top + 68),
+		Size = UDim2.new(1, -40, 0, 36),
+		FontFace = REGULAR,
+		TextSize = 16,
+		PlaceholderText = options.Placeholder or "Paste your key here",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ClearTextOnFocus = false,
+		ClipsDescendants = true,
+		Paint = { BackgroundColor3 = "Field", TextColor3 = "Text", PlaceholderColor3 = "SubText" },
+		Parent = card,
+	}, { corner(6), inputBorder, padding(0, 10, 0, 10) })
+	inputBox.BackgroundTransparency = 0
+	local notice = make("TextLabel", {
+		Position = UDim2.fromOffset(20, top + 110),
+		Size = UDim2.new(1, -40, 0, 16),
+		TextSize = 14,
+		Text = "",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Paint = { TextColor3 = "Danger" },
+		Parent = card,
+	})
+	local buttonY = top + 132
+	local submit = make("TextButton", {
+		Position = UDim2.fromOffset(20, buttonY),
+		Size = UDim2.new(1, -40, 0, 34),
+		FontFace = BOLD,
+		TextSize = 16,
+		Text = options.ButtonText or "Redeem",
+		ClipsDescendants = true,
+		Paint = { BackgroundColor3 = "Accent", TextColor3 = "Background" },
+		Parent = card,
+	}, { corner(6), gloss() })
+	submit.BackgroundTransparency = 0
+	hover(submit, function()
+		tween(submit, 0.15, { BackgroundTransparency = 0.1 })
+	end, function()
+		tween(submit, 0.2, { BackgroundTransparency = 0 })
+	end)
+	local copyButton
+	if options.Link then
+		copyButton = make("TextButton", {
+			Position = UDim2.fromOffset(20, buttonY + 40),
+			Size = UDim2.new(1, -40, 0, 28),
+			FontFace = SEMIBOLD,
+			TextSize = 14,
+			Text = options.LinkText or "Get a key",
+			Paint = { TextColor3 = "Accent" },
+			Parent = card,
+		})
+		copyButton.Activated:Connect(function()
+			if setclipboard then
+				setclipboard(options.Link)
+			end
+			call("keylink", options.LinkCallback)
+		end)
+		buttonY += 34
+	end
+	local totalHeight = buttonY + 54
+	card.Size = UDim2.fromOffset(380, 0)
+	tween(card, 0.4, { Size = UDim2.fromOffset(380, totalHeight) }, Back)
+	card.Position = UDim2.new(0.5, 0, 0.5, 20)
+	tween(card, 0.4, { Position = UDim2.new(0.5, 0, 0.5, 0) })
+	local passed = false
+	local function validate()
+		if passed then
+			return
+		end
+		local key = inputBox.Text
+		if key == "" then
+			notice.Text = "Please enter a key."
+			return
+		end
+		if options.Key then
+			if type(options.Key) == "table" then
+				local found = false
+				for _, k in options.Key do
+					if key == k then
+						found = true
+						break
+					end
+				end
+				if not found then
+					notice.Text = options.WrongText or "Invalid key."
+					return
+				end
+			elseif key ~= options.Key then
+				notice.Text = options.WrongText or "Invalid key."
+				return
+			end
+		end
+		if options.Callback then
+			local ok, result = pcall(options.Callback, key)
+			if not ok or result == false then
+				notice.Text = options.WrongText or "Invalid key."
+				return
+			end
+		end
+		passed = true
+		notice.Text = ""
+		role(notice, "TextColor3", "Good")
+		notice.Text = options.CorrectText or "Key accepted!"
+		tween(card, 0.3, { Position = UDim2.new(0.5, 0, 0.5, -20) })
+		after(0.6, function()
+			tween(shade, 0.3, { BackgroundTransparency = 1 })
+			tween(card, 0.3, { Size = UDim2.fromOffset(380, 0) })
+			after(0.35, function()
+				shade:Destroy()
+			end)
+		end)
+	end
+	submit.Activated:Connect(validate)
+	inputBox.FocusLost:Connect(function(enter)
+		if enter then
+			validate()
+		end
+	end)
+	while not passed and not Library.Unloaded do
+		task.wait(0.1)
+	end
+end
+
 function Library:CreateWindow(options)
 	local started = os.clock()
 	while (not workspace.CurrentCamera or viewport().X < 2) and os.clock() - started < 15 do
@@ -5800,6 +6306,7 @@ function Library:CreateWindow(options)
 		Future = {},
 		Halo = {},
 		Side = SIDE,
+		Shape = options.Shape or "default",
 		Compact = false,
 		Pinning = options.Pins ~= false,
 		ShowFlags = options.ShowFlags and true or false,

@@ -1,9 +1,19 @@
 local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/youngboyfan/Yuki/main/Library.lua"))()
 
+Library:KeySystem({
+	Title = "Yuki Hub",
+	Subtitle = "Get a key from our Discord to continue.",
+	Key = { "YUKI-FREE-2026", "YUKI-PREMIUM" },
+	Placeholder = "YUKI-XXXX-XXXX",
+	CorrectText = "Welcome back!",
+	Link = "https://discord.gg/example",
+	LinkText = "Get a key from Discord",
+})
+
 local Window = Library:CreateWindow({
 	Title = "Yuki",
 	Tag = "[IN-DEV]",
-	Icon = "🐰",
+	Icon = "snowflake",
 	Game = "Blox Fruits",
 	Folder = "Yuki/BloxFruits",
 	ToggleKey = Enum.KeyCode.RightControl,
@@ -54,6 +64,79 @@ local Mastery = Session:AddProgress({
 	Value = 340,
 	Max = 600,
 })
+
+local Live = Status:AddSection("Status")
+local StatusPanel = Live:AddStatusGrid({
+	Title = "Live Status",
+	Columns = 3,
+	Items = {
+		{ Key = "session", Title = "session", Value = "0:00" },
+		{ Key = "features", Title = "features on", Value = "0" },
+		{ Key = "fps", Title = "fps", Value = "60" },
+		{ Key = "ping", Title = "ping", Value = "0 ms" },
+		{ Key = "players", Title = "players", Value = "1 / 50" },
+		{ Key = "level", Title = "level", Value = "1" },
+	},
+})
+
+local Health = Status:AddSection("Player Stats")
+Health:AddStatBar("HealthBar", {
+	Title = "Health",
+	Value = 850,
+	Max = 1000,
+	Role = "Good",
+	Format = function(value, max)
+		return `{value} / {max}`
+	end,
+})
+Health:AddStatBar("StaminaBar", {
+	Title = "Stamina",
+	Value = 72,
+	Max = 100,
+	Role = "Accent",
+})
+Health:AddStatBar("EnergyBar", {
+	Title = "Cursed Energy",
+	Value = 0,
+	Max = 242,
+	Role = "Warn",
+})
+
+local Goals = Status:AddSection("Goals")
+Goals:AddLivePanel({
+	Title = "Progress",
+	Columns = 2,
+	Rows = {
+		{ Key = "power", Title = "Total Power", Value = "10.5" },
+		{ Key = "money", Title = "Money", Value = "$0" },
+		{ Key = "grade", Title = "Grade", Value = "D", Role = "Warn" },
+		{ Key = "bosses", Title = "Bosses Up", Value = "0" },
+	},
+})
+
+local Badges = Status:AddSection("Tags")
+Badges:AddBadge({
+	Title = "Current Rank",
+	Tags = {
+		{ Text = "Special Grade", Role = "Accent" },
+		{ Text = "Max Level", Role = "Good" },
+		{ Text = "Boss", Role = "Danger" },
+	},
+})
+
+local RunLog = Status:AddSection("This Run")
+local RunTable = RunLog:AddTable({
+	Title = "Run Stats",
+	Headers = { "What", "So Far", "An Hour" },
+	Height = 110,
+	Rows = {
+		{ "Levels", "0", "0.0" },
+		{ "Bosses", "0", "0" },
+		{ "Yen", "0", "0" },
+		{ "Remnants", "0", "0" },
+	},
+})
+
 local Rate = Status:AddSection("Performance"):AddGraph({
 	Title = "Frame Rate",
 	Description = "Frames per second over the last minute.",
@@ -370,9 +453,12 @@ task.spawn(function()
 		frames = 0
 		local seconds = math.floor(os.clock() - started)
 		Time:Set(string.format("%02d:%02d:%02d", seconds // 3600, seconds // 60 % 60, seconds % 60))
+		StatusPanel:SetValue("session", string.format("%d:%02d", seconds // 60, seconds % 60))
+		StatusPanel:SetValue("fps", tostring(math.round(frames > 0 and frames or 60)))
 		if Library:Get("AutoFarm") then
 			Kills:Set(Kills.Value + 1)
 			Mastery:Set((Mastery.Value + 3) % 600)
+			StatusPanel:SetValue("features", tostring(Kills.Value))
 		end
 		task.wait(1)
 	end
