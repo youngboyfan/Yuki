@@ -3489,6 +3489,7 @@ function Picture:Set(image)
 end
 
 local StatBar = kind("StatBar")
+StatBar.Save = false
 
 function Build:AddStatBar(flag, options)
 	flag, options = read(flag, options, "StatBar")
@@ -3556,8 +3557,9 @@ local DataTable = kind("Table")
 function Build:AddTable(title, options)
 	options = titled(title, options)
 	local self = newItem(self, DataTable, nil, options)
-	local height = options.Height or 120
-	local below = under(self, height)
+	local headers = options.Headers or {}
+	self.Top = #headers > 0 and 24 or 0
+	local below = under(self, options.Height or self.Top)
 	local box = make("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		ClipsDescendants = true,
@@ -3577,9 +3579,10 @@ function Build:AddTable(title, options)
 		Parent = box,
 	}, { self.Layout })
 	quiet(self.Scroll)
+	self.Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		self.Scroll.CanvasSize = UDim2.fromOffset(0, native(self.Layout.AbsoluteContentSize.Y))
+	end)
 	self.Rows = {}
-	self.RowCount = 0
-	local headers = options.Headers or {}
 	if #headers > 0 then
 		local headerFrame = make("Frame", {
 			Size = UDim2.new(1, 0, 0, 24),
@@ -3589,11 +3592,12 @@ function Build:AddTable(title, options)
 		})
 		for col, header in headers do
 			make("TextLabel", {
-				Position = UDim2.fromScale((col - 1) / #headers, 0),
-				Size = UDim2.fromScale(1 / #headers, 1),
+				Position = UDim2.new((col - 1) / #headers, 10, 0, 0),
+				Size = UDim2.new(1 / #headers, -20, 1, 0),
 				FontFace = BOLD,
 				TextSize = 14,
 				Text = tostring(header),
+				TextXAlignment = col == 1 and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right,
 				Paint = { TextColor3 = "Heading" },
 				Parent = headerFrame,
 			})
@@ -3605,34 +3609,41 @@ function Build:AddTable(title, options)
 	return self
 end
 
-function DataTable:AddRow(cells, role)
-	self.RowCount += 1
+function DataTable:Grow()
+	if not self.Options.Height then
+		self.BelowHeight = self.Top + #self.Rows * 22
+		self.Below.Size = UDim2.new(1, -22, 0, self.BelowHeight)
+		self:Fit()
+	end
+end
+
+function DataTable:AddRow(cells, color)
+	local index = #self.Rows + 1
 	local headers = self.Options.Headers or {}
 	local cols = math.max(#cells, #headers, 1)
 	local rowFrame = make("Frame", {
 		Size = UDim2.new(1, 0, 0, 22),
-		LayoutOrder = self.RowCount,
-		BackgroundTransparency = self.RowCount % 2 == 0 and 0.5 or 1,
+		LayoutOrder = index,
+		BackgroundTransparency = index % 2 == 0 and 0.5 or 1,
 		Paint = { BackgroundColor3 = "Row" },
 		Parent = self.Scroll,
 	})
 	local labels = {}
 	for col, cell in cells do
 		labels[col] = make("TextLabel", {
-			Position = UDim2.fromScale((col - 1) / cols, 0),
-			Size = UDim2.fromScale(1 / cols, 1),
+			Position = UDim2.new((col - 1) / cols, 10, 0, 0),
+			Size = UDim2.new(1 / cols, -20, 1, 0),
 			TextSize = 14,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Text = tostring(cell),
-			Paint = { TextColor3 = col == 1 and (role or "Text") or "SubText" },
+			TextXAlignment = col == 1 and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right,
+			Paint = { TextColor3 = col == 1 and (color or "Text") or "SubText" },
 			Parent = rowFrame,
 		})
 	end
 	local row = { Frame = rowFrame, Labels = labels }
 	table.insert(self.Rows, row)
-	self.Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-		self.Scroll.CanvasSize = UDim2.fromOffset(0, native(self.Layout.AbsoluteContentSize.Y))
-	end)
+	self:Grow()
 	return row
 end
 
@@ -3641,7 +3652,7 @@ function DataTable:Clear()
 		row.Frame:Destroy()
 	end
 	self.Rows = {}
-	self.RowCount = 0
+	self:Grow()
 	return self
 end
 
@@ -3679,8 +3690,8 @@ function Build:AddLivePanel(title, options)
 		local col = (index - 1) % columns
 		local gridRow = math.floor((index - 1) / columns)
 		local cellFrame = make("Frame", {
-			Position = UDim2.new(col / columns, col > 0 and 2 or 0, 0, gridRow * (rowHeight + 4) + 4),
-			Size = UDim2.new(1 / columns, -4, 0, rowHeight),
+			Position = UDim2.new(col / columns, col * 5 / columns, 0, gridRow * (rowHeight + 4) + 4),
+			Size = UDim2.new(1 / columns, -5 * (columns - 1) / columns, 0, rowHeight),
 			Paint = { BackgroundColor3 = "Field" },
 			Parent = grid,
 		}, { corner(5), stroke("Text", 0.9) })
@@ -3734,8 +3745,9 @@ function Build:AddBadge(title, options)
 	self.TagLayout = list(6, Enum.FillDirection.Horizontal)
 	self.TagLayout.Parent = below
 	self.Tags = {}
-	for _, tag in tags do
-		local pill_frame = make("Frame", {
+	for index, tag in tags do
+		local plate = make("Frame", {
+			LayoutOrder = index,
 			Size = UDim2.fromOffset(0, 22),
 			AutomaticSize = Enum.AutomaticSize.X,
 			Paint = { BackgroundColor3 = tag.Role or "Accent" },
@@ -3744,7 +3756,7 @@ function Build:AddBadge(title, options)
 		make("UIPadding", {
 			PaddingLeft = UDim.new(0, 10),
 			PaddingRight = UDim.new(0, 10),
-			Parent = pill_frame,
+			Parent = plate,
 		})
 		make("TextLabel", {
 			Size = UDim2.fromScale(0, 1),
@@ -3752,10 +3764,10 @@ function Build:AddBadge(title, options)
 			FontFace = BOLD,
 			TextSize = 13,
 			Text = tostring(tag.Text),
-			TextColor3 = Color3.new(1, 1, 1),
-			Parent = pill_frame,
+			Paint = { TextColor3 = "Background" },
+			Parent = plate,
 		})
-		table.insert(self.Tags, pill_frame)
+		table.insert(self.Tags, plate)
 	end
 	return self
 end
@@ -3769,15 +3781,15 @@ function Build:AddStatusGrid(title, options)
 	local items = options.Items or {}
 	local rowHeight = 44
 	local gridRows = math.ceil(#items / columns)
-	local height = gridRows * rowHeight + (gridRows - 1) * 2
+	local height = gridRows * rowHeight + (gridRows - 1) * 5
 	local below = under(self, height)
 	self.Cells = {}
 	for index, item in items do
 		local col = (index - 1) % columns
 		local gridRow = math.floor((index - 1) / columns)
 		local cellFrame = make("Frame", {
-			Position = UDim2.new(col / columns, col > 0 and 1 or 0, 0, gridRow * (rowHeight + 2)),
-			Size = UDim2.new(1 / columns, -2, 0, rowHeight),
+			Position = UDim2.new(col / columns, col * 5 / columns, 0, gridRow * (rowHeight + 5)),
+			Size = UDim2.new(1 / columns, -5 * (columns - 1) / columns, 0, rowHeight),
 			Paint = { BackgroundColor3 = "Field" },
 			Parent = below,
 		}, { corner(4) })
@@ -3862,6 +3874,13 @@ local SLIM = 36
 local GAP = 5
 local CARD = 44
 
+local SHAPES = {
+	Classic = { Size = Vector2.new(770, 808), Columns = 1 },
+	Wide = { Size = Vector2.new(1040, 640), Columns = 2 },
+	Tabs = { Size = Vector2.new(900, 620), Columns = 2, Top = true },
+	Slim = { Size = Vector2.new(480, 640), Columns = 1 },
+}
+
 local function newSection(tab, options)
 	tab.Count += 1
 	if type(options) ~= "table" then
@@ -3873,7 +3892,6 @@ local function newSection(tab, options)
 		ClipsDescendants = true,
 		LayoutOrder = tab.Count,
 		Paint = { BackgroundColor3 = "Section" },
-		Parent = tab.Scroll,
 	}, { corner(5), edge(0.95) })
 	local header = make("TextButton", {
 		Name = "Header",
@@ -3933,8 +3951,9 @@ local function newSection(tab, options)
 		Order = 0,
 		Open = options.Open ~= false,
 		Height = 28,
+		Side = options.Side == "Left" and 1 or options.Side == "Right" and 2 or (tab.Count - 1) % 2 + 1,
 	}, Section)
-	self.Section = nil
+	frame.Parent = tab.Columns[tab.Window.Columns == 2 and self.Side or 1]
 	self.Body = make("Frame", {
 		Name = "Body",
 		Position = UDim2.fromOffset(5, 34),
@@ -4052,15 +4071,29 @@ function Section:Destroy()
 	self.Tab:Refit()
 end
 
+function Tab:Arrange()
+	local two = self.Window.Columns == 2
+	local left, right = self.Columns[1], self.Columns[2]
+	right.Visible = two
+	left.Size = UDim2.new(two and 0.5 or 1, two and 1 or 0, 0, left.Size.Y.Offset)
+	for _, section in self.Sections do
+		section.Frame.Parent = two and section.Side == 2 and right or left
+	end
+	self:Refit()
+end
+
 function Tab:Refit(smooth)
-	local total, count = 0, 0
+	local heights = { 0, 0 }
 	for _, section in self.Sections do
 		if section.Frame.Visible then
-			total += section.Height
-			count += 1
+			local column = self.Window.Columns == 2 and section.Side or 1
+			heights[column] += section.Height + GAP
 		end
 	end
-	total += math.max(0, count - 1) * GAP + GAP
+	for index, column in self.Columns do
+		column.Size = UDim2.new(column.Size.X.Scale, column.Size.X.Offset, 0, heights[index])
+	end
+	local total = math.max(heights[1], heights[2], GAP)
 	local size = UDim2.fromOffset(0, total)
 	local shrinks = total < self.Canvas
 	self.Canvas = total
@@ -4109,7 +4142,8 @@ function Tab:SetVisible(visible)
 end
 
 function Window:CardWidth()
-	return self.Width - self.Side - GAP * 3 - 25
+	local width = self.Width - self.Side - GAP * 3
+	return self.Columns == 2 and math.floor((width - 6) / 2) - 18 or width - 25
 end
 
 function Window:MakeEntry(tab, holder)
@@ -4164,7 +4198,7 @@ function Window:MakeEntry(tab, holder)
 		}, { pill() })
 	end
 	hint(button, function()
-		return self.Compact and tab.Title or nil
+		return self.Compact and (tab.Pinned or not self.Top) and tab.Title or nil
 	end, true)
 	tab.Button, tab.Label, tab.Picture = button, label, picture
 	button.Activated:Connect(function()
@@ -4263,8 +4297,18 @@ function Window:MakeTab(title, picture, parent)
 		Paint = { ScrollBarImageColor3 = "Scroll" },
 		Parent = page,
 	}, { padding(0, 0, 0, 6) })
-	tab.Stack = list(GAP)
-	tab.Stack.Parent = tab.Scroll
+	tab.Columns, tab.Stacks = {}, {}
+	for index = 1, 2 do
+		tab.Stacks[index] = list(GAP)
+		tab.Columns[index] = make("Frame", {
+			Name = index == 1 and "Left" or "Right",
+			Position = UDim2.new(index == 1 and 0 or 0.5, index == 1 and 0 or -2, 0, 0),
+			Size = UDim2.new(0.5, index == 1 and 1 or 2, 0, 0),
+			BackgroundTransparency = 1,
+			Parent = tab.Scroll,
+		}, { tab.Stacks[index] })
+	end
+	tab:Arrange()
 	quiet(tab.Scroll)
 	tab.Scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
 		closePopover()
@@ -4347,12 +4391,55 @@ function Window:AddCategory(title)
 	return self
 end
 
+function Window:LayoutTabs()
+	local x = 6
+	local function place(tab, shown, inset)
+		tab.Button.Visible = shown
+		tab.Label.Visible = true
+		if tab.Letter then
+			tab.Letter.Visible = false
+		end
+		if shown then
+			local child = tab.Parent ~= nil
+			tab.X = x
+			tab.Wide = math.ceil(textWidth(tab.Title, 17, child and REGULAR or BOLD)) + inset
+			tab.Button.Position = UDim2.fromOffset(x, 6)
+			tab.Button.Size = UDim2.fromOffset(tab.Wide, 22)
+			x += tab.Wide + 4
+		end
+	end
+	for _, entry in self.Order do
+		if entry.Category then
+			entry.Frame.Visible = false
+		else
+			place(entry, entry.Shown, 38)
+			for _, child in entry.Tabs do
+				child.Wire.Down.Visible = false
+				child.Wire.Across.Visible = false
+				child.Dot.Visible = false
+				place(child, entry.Shown and child.Shown, 20)
+			end
+		end
+	end
+	self.Header.TextTransparency = 1
+	if self.SettingsTab then
+		self.SettingsTab.Label.Visible = false
+	end
+	self.Entries.CanvasSize = UDim2.fromOffset(x + 2, 0)
+	self:PlaceMarker()
+end
+
 function Window:LayoutSidebar()
+	self.Entries.ScrollingDirection = self.Top and Enum.ScrollingDirection.X or Enum.ScrollingDirection.Y
+	if self.Top then
+		return self:LayoutTabs()
+	end
 	local compact = self.Compact
 	local y = self.Header.Visible and not compact and 29 or 6
 	self.Header.TextTransparency = compact and 1 or 0
 	for _, entry in self.Order do
 		if entry.Category then
+			entry.Frame.Visible = true
 			entry.Frame.Position = UDim2.fromOffset(5, y)
 			entry.Label.Visible = not compact
 			entry.FitLine()
@@ -4367,6 +4454,7 @@ function Window:LayoutSidebar()
 			if entry.Shown then
 				entry.Y = y
 				entry.Button.Position = UDim2.fromOffset(5, y)
+				entry.Button.Size = UDim2.new(1, -10, 0, 22)
 				y += 28
 			end
 			local from = y - 6
@@ -4411,6 +4499,10 @@ function Window:PlaceMarker(time)
 		Position = UDim2.fromOffset(tab.Parent and not self.Compact and 30 or 5, tab.Pinned and 6 or tab.Y or 0),
 		Size = UDim2.new(1, tab.Parent and not self.Compact and -35 or -10, 0, 22),
 	}
+	if self.Top and not tab.Pinned then
+		goal.Position = UDim2.fromOffset(tab.X or 6, 6)
+		goal.Size = UDim2.fromOffset(tab.Wide or 0, 22)
+	end
 	glide(marker, marker.BackgroundTransparency < 0.95 and time or nil, goal)
 	tween(marker, time or 0.01, { BackgroundTransparency = flat() and 0.71 or 0.6 })
 	tween(other, time or 0.01, { BackgroundTransparency = 1 })
@@ -4456,15 +4548,26 @@ function Window:SelectTab(tab, silent)
 	if previous then
 		tab.Page.Position = UDim2.fromOffset(0, 12)
 		tween(tab.Page, 0.4, { Position = UDim2.new() })
-		tab.Stack.Padding = UDim.new(0, 26)
-		tween(tab.Stack, 0.5, { Padding = UDim.new(0, GAP) })
+		for _, stack in tab.Stacks do
+			stack.Padding = UDim.new(0, 26)
+			tween(stack, 0.5, { Padding = UDim.new(0, GAP) })
+		end
 		self.PageCover.BackgroundTransparency = self.Glass and 0.35 or 0
 		tween(self.PageCover, 0.3, { BackgroundTransparency = 1 }, Quad)
 	end
 	self:PlaceMarker(0.35)
 	self:DrawBack()
 	local top = tab.Y
-	if top and not tab.Pinned then
+	if self.Top then
+		if tab.X and not tab.Pinned then
+			local shown = native(self.Entries.AbsoluteWindowSize.X)
+			local at = native(self.Entries.CanvasPosition.X)
+			if shown > 0 and (tab.X < at or tab.X + tab.Wide > at + shown) then
+				local goal = math.max(0, tab.X + tab.Wide / 2 - shown / 2) * Library.Scale
+				tween(self.Entries, 0.3, { CanvasPosition = Vector2.new(goal, 0) })
+			end
+		end
+	elseif top and not tab.Pinned then
 		local entries = self.Entries
 		local shown = native(entries.AbsoluteWindowSize.Y)
 		local at = native(entries.CanvasPosition.Y)
@@ -4520,7 +4623,7 @@ function Window:Reveal(target)
 		for _, other in section.Tab.Sections do
 			if other == section then
 				break
-			elseif other.Frame.Visible then
+			elseif other.Frame.Visible and (self.Columns == 1 or other.Side == section.Side) then
 				top += other.Height + GAP
 			end
 		end
@@ -4939,6 +5042,7 @@ function Window:Fill(width, height)
 	self.Body.Size = UDim2.fromOffset(width, height)
 	self.FitTitle()
 	self:FitSide()
+	self:FitColumns()
 	for _, element in self.Linked do
 		element:LayoutLinks()
 	end
@@ -4946,7 +5050,7 @@ end
 
 function Window:Resize(width, height)
 	self.Wanted = Vector2.new(width, height)
-	return self:Shape(width, height)
+	return self:Reshape(width, height)
 end
 
 function Window:FitScreen()
@@ -4968,10 +5072,44 @@ function Window:FitScreen()
 	local half = width * scale / 2
 	self.X = math.clamp(self.X, half, math.max(half, screen.X - half))
 	self.Y = math.clamp(self.Y, 0, math.max(0, screen.Y - (self.Minimized and TOP or height) * scale))
-	return self:Shape(width, height)
+	for _, panel in self.Panels do
+		panel:Layout()
+	end
+	return self:Reshape(width, height)
 end
 
-function Window:Shape(width, height)
+function Window:FitColumns()
+	local room = (self.Width - self.Side - GAP * 3 - 6) / 2 - 18
+	local columns = SHAPES[self.Shape].Columns == 2 and room >= 300 and 2 or 1
+	if columns ~= self.Columns then
+		self.Columns = columns
+		for _, tab in self.Tabs do
+			tab:Arrange()
+		end
+	end
+end
+
+function Window:SetShape(name)
+	local shape = SHAPES[name]
+	if not shape then
+		warn(`[Yuki] there is no window shape called {name}`)
+		return self
+	end
+	closePopover()
+	self.Shape = name
+	self.Prefs.Shape = name
+	self.Prefs.Size = nil
+	self.Wanted = shape.Size
+	self.Entries.CanvasPosition = Vector2.zero
+	self:FitScreen()
+	self:SavePrefs()
+	if self.ShapeDropdown and self.ShapeDropdown.Value ~= name then
+		self.ShapeDropdown:Set(name, true)
+	end
+	return self
+end
+
+function Window:Reshape(width, height)
 	self:Fill(math.max(480, math.round(width)), math.max(280, math.round(height)))
 	local goal = { Size = UDim2.fromOffset(self.Width, self.Minimized and TOP or self.Height), Position = self:Clamp() }
 	tween(self.Root, 0.2, goal)
@@ -6236,6 +6374,7 @@ function Library:CreateWindow(options)
 		Pins = {},
 		Effects = options.Effects ~= false,
 		Glass = options.Glass and true or false,
+		Shape = SHAPES[options.Shape] and options.Shape or "Classic",
 		Compact = false,
 		HideName = false,
 		Watermark = false,
@@ -6270,7 +6409,10 @@ function Library:CreateWindow(options)
 	readTheme(prefs.Colors, self.Theme)
 	ensureGui()
 
-	local size = options.Size or Vector2.new(770, 808)
+	if not SHAPES[prefs.Shape] then
+		prefs.Shape = stock.Shape
+	end
+	local size = prefs.Shape == stock.Shape and options.Size or SHAPES[prefs.Shape].Size
 	if typeof(size) == "UDim2" then
 		size = Vector2.new(size.X.Offset, size.Y.Offset)
 	end
@@ -6306,7 +6448,9 @@ function Library:CreateWindow(options)
 		Future = {},
 		Halo = {},
 		Side = SIDE,
-		Shape = options.Shape or "default",
+		Shape = prefs.Shape,
+		Columns = 1,
+		Panels = {},
 		Compact = false,
 		Pinning = options.Pins ~= false,
 		ShowFlags = options.ShowFlags and true or false,
@@ -6762,6 +6906,7 @@ function Library:CreateWindow(options)
 	table.insert(self.Windows, window)
 	window:SetGame(options.Game or "")
 	window:FitSide(true)
+	window:FitColumns()
 	if options.Player then
 		window:SetPlayer(options.Player)
 	end
@@ -6907,6 +7052,9 @@ local function timeLeft(value)
 end
 
 function Window:SideSize()
+	if self.Top then
+		return UDim2.new(1, -(SLIM + GAP) * (self.Player and 2 or 1) - GAP * 2, 0, TOP)
+	end
 	local card = self.Player and CARD + GAP or 0
 	return UDim2.new(0, self.Side, 1, -(TOP + GAP) - (GAP + TOP + GAP) - card)
 end
@@ -7143,17 +7291,18 @@ function Window:OpenProfile()
 end
 
 function Window:FitSide(instant)
-	local narrow = self.Width < 640
+	local top = SHAPES[self.Shape].Top or false
+	local narrow = top or self.Width < 640
 	local compact = narrow or self.Prefs.Compact
 	if self.SideButton then
 		self.SideButton.Visible = not narrow
 		self.SideIcon.Visible = not narrow
 	end
-	if compact == self.Compact and not instant then
+	if compact == self.Compact and top == self.Top and not instant then
 		return self
 	end
-	self.Compact = compact
-	self.Side = compact and SLIM or SIDE
+	self.Compact, self.Top = compact, top
+	self.Side = top and -GAP or compact and SLIM or SIDE
 	hideTip()
 	local function move(object, goal)
 		if instant then
@@ -7164,17 +7313,24 @@ function Window:FitSide(instant)
 			tween(object, 0.35, goal)
 		end
 	end
+	local bar = top and TOP + GAP or 0
 	local pages = {
-		Position = UDim2.fromOffset(self.Side + GAP * 2, TOP + GAP),
-		Size = UDim2.new(1, -self.Side - GAP * 3, 1, -TOP - GAP * 2),
+		Position = UDim2.fromOffset(self.Side + GAP * 2, TOP + GAP + bar),
+		Size = UDim2.new(1, -self.Side - GAP * 3, 1, -TOP - GAP * 2 - bar),
 	}
 	move(self.Sidebar, { Size = self:SideSize() })
-	move(self.Card, { Size = UDim2.fromOffset(self.Side, CARD) })
+	move(self.Card, {
+		Position = top and UDim2.new(1, -(SLIM + GAP) * 2, 0, TOP + GAP + TOP) or UDim2.new(0, GAP, 1, -GAP - TOP - GAP),
+		Size = UDim2.fromOffset(top and SLIM or self.Side, top and TOP or CARD),
+	})
 	self:DrawCard()
-	move(self.Footer, { Size = UDim2.fromOffset(self.Side, TOP) })
+	move(self.Footer, {
+		Position = top and UDim2.new(1, -SLIM - GAP, 0, TOP + GAP + TOP) or UDim2.new(0, GAP, 1, -GAP),
+		Size = UDim2.fromOffset(top and SLIM or self.Side, TOP),
+	})
 	move(self.Pages, pages)
 	move(self.PageCover, pages)
-	self.Results.Position = pages.Position
+	self.Results.Position = UDim2.fromOffset(self.Side + GAP * 2, TOP + GAP)
 	setIcon(self.SideIcon, compact and "panel-left-open" or "panel-left-close")
 	self:LayoutSidebar()
 	for _, element in self.Linked do
@@ -7417,6 +7573,17 @@ end
 function Window:BuildLooks(tab)
 	local prefs = self.Prefs
 	local look = tab:AddSection("Look")
+	self.ShapeDropdown = look:AddDropdown({
+		Title = "Window Shape",
+		Description = "Classic has one column, Wide has two, Tabs moves the pages to the top, Slim is small.",
+		Values = { "Classic", "Wide", "Tabs", "Slim" },
+		Default = prefs.Shape,
+		Callback = function(name)
+			if name and name ~= self.Shape then
+				self:SetShape(name)
+			end
+		end,
+	})
 	look:AddToggle({
 		Title = "Glow and Shadows",
 		Description = "Soft light on cards, accents and around the window. Some themes stay flat on purpose.",
@@ -7461,6 +7628,7 @@ function Window:BuildLooks(tab)
 		end,
 	})
 	local screen = tab:AddSection("On Screen")
+	self.ScreenSection = screen
 	screen:AddToggle({
 		Title = "Info Bar",
 		Description = "Frame rate, ping and time. Drag it wherever you like.",
@@ -7630,6 +7798,623 @@ function Window:StepHud(delta)
 		end
 		self.KeyPanel.Size = UDim2.fromOffset(190, 34 + count * 22)
 	end
+end
+
+local Panel = {}
+Panel.__index = Panel
+
+local PanelCard = {}
+PanelCard.__index = PanelCard
+
+local PanelItem = {}
+PanelItem.__index = PanelItem
+
+local HEAD = 50
+
+local function panelText(parent, properties)
+	properties.TextXAlignment = properties.TextXAlignment or Enum.TextXAlignment.Left
+	properties.TextTruncate = Enum.TextTruncate.AtEnd
+	properties.Paint = properties.Paint or { TextColor3 = "Text" }
+	properties.Parent = parent
+	return make("TextLabel", properties)
+end
+
+local function panelTile(parent, picture, size, position, color)
+	local tile = make("Frame", {
+		Name = "Icon",
+		Position = position,
+		Size = UDim2.fromOffset(size, size),
+		Paint = { BackgroundColor3 = "Button" },
+		Parent = parent,
+	}, { corner(6) })
+	icon(picture, math.floor(size * 0.62), {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Role = color or "Text",
+		Parent = tile,
+	})
+	return tile
+end
+
+local function panelTag(parent, properties)
+	properties.AutomaticSize = Enum.AutomaticSize.X
+	properties.Size = UDim2.fromOffset(0, 19)
+	properties.FontFace = BOLD
+	properties.TextSize = 13
+	properties.Paint = { BackgroundColor3 = "Accent", TextColor3 = "Background" }
+	properties.Parent = parent
+	local tag = make("TextLabel", properties, { corner(5), padding(0, 8, 0, 8) })
+	tag.BackgroundTransparency = 0
+	return tag
+end
+
+local function drawTag(tag, text, color)
+	tag.Visible = text ~= nil and text ~= ""
+	tag.Text = tostring(text or "")
+	if color then
+		role(tag, "BackgroundColor3", color)
+	end
+end
+
+function Window:AddPanel(title, options)
+	options = titled(title, options)
+	local prefs = self.Prefs
+	local key = `Panel {options.Title or "Panel"}`
+	local saved = type(prefs[key]) == "table" and prefs[key] or {}
+	local width = options.Width or 300
+	local panel = setmetatable({
+		Window = self,
+		Options = options,
+		Key = key,
+		Width = width,
+		Height = HEAD,
+		Cards = {},
+		Shown = options.Visible ~= false,
+		Open = saved.Open == nil and options.Open ~= false or saved.Open == true,
+		X = tonumber(saved.X),
+		Y = tonumber(saved.Y),
+	}, Panel)
+
+	local frame = make("Frame", {
+		Name = key,
+		Size = UDim2.fromOffset(width, HEAD),
+		Active = true,
+		ClipsDescendants = true,
+		Visible = false,
+		ZIndex = 4,
+		Paint = { BackgroundColor3 = "Background" },
+		Parent = gui,
+	}, { corner(9), stroke("Button", 0.3), shadow(30, 0.4, 8) })
+	frame.BackgroundTransparency = 0.04
+	scaler(frame)
+	panel.Frame = frame
+
+	local head = make("TextButton", {
+		Name = "Head",
+		Size = UDim2.new(1, 0, 0, HEAD),
+		Parent = frame,
+	})
+	panelTile(head, options.Icon or "snowflake", 30, UDim2.fromOffset(11, 10), "Accent")
+	panel.TitleLabel = panelText(head, {
+		Position = UDim2.fromOffset(51, 7),
+		Size = UDim2.new(1, -88, 0, 19),
+		FontFace = BOLD,
+		TextSize = 18,
+		Text = options.Title or "Panel",
+	})
+	panel.Dot = make("Frame", {
+		Position = UDim2.fromOffset(52, 32),
+		Size = UDim2.fromOffset(6, 6),
+		Paint = { BackgroundColor3 = "SubText" },
+		Parent = head,
+	}, { pill() })
+	panel.StatusLabel = panelText(head, {
+		Position = UDim2.fromOffset(64, 26),
+		Size = UDim2.new(1, -101, 0, 17),
+		TextSize = 15,
+		Paint = { TextColor3 = "SubText" },
+	})
+	panel.Arrow = icon("chevron-up", 17, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -20, 0, 25),
+		Transparency = 0.35,
+		Parent = head,
+	})
+	panel.Arrow.Rotation = panel.Open and 0 or 180
+
+	panel.Scroll = make("ScrollingFrame", {
+		Name = "Cards",
+		Position = UDim2.fromOffset(0, HEAD),
+		Size = UDim2.new(1, 0, 1, -HEAD),
+		BackgroundTransparency = 1,
+		CanvasSize = UDim2.new(),
+		ScrollBarThickness = 2,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		TopImage = "rbxasset://textures/ui/Scroll/scroll-middle.png",
+		BottomImage = "rbxasset://textures/ui/Scroll/scroll-middle.png",
+		Paint = { ScrollBarImageColor3 = "Scroll" },
+		Parent = frame,
+	})
+	quiet(panel.Scroll)
+
+	hover(head, function()
+		tween(panel.Arrow, 0.15, { ImageTransparency = 0 })
+	end, function()
+		tween(panel.Arrow, 0.25, { ImageTransparency = 0.35 })
+	end)
+	local grab, pressed, moved
+	drag(head, function(input)
+		pressed, moved = input.Position, false
+		grab = Vector2.new(input.Position.X, input.Position.Y) - frame.AbsolutePosition
+		return true
+	end, function(input)
+		if not moved and (input.Position - pressed).Magnitude < 6 then
+			return
+		end
+		moved = true
+		local goal = Vector2.new(input.Position.X, input.Position.Y) - grab - layer.AbsolutePosition
+		panel.X, panel.Y = goal.X, goal.Y
+		panel:Place()
+	end, function()
+		if moved then
+			panel:Layout()
+			panel:Remember()
+		end
+	end)
+	head.Activated:Connect(function()
+		if not moved then
+			panel:SetOpen(not panel.Open)
+		end
+	end)
+
+	table.insert(self.Panels, panel)
+	if #self.Panels == 1 and self.ScreenSection then
+		self.ScreenSection:AddToggle({
+			Title = "Live Panels",
+			Description = "The panels at the sides of the screen. They stay up while this window is hidden.",
+			Default = prefs.LivePanels ~= false,
+			Callback = function(on)
+				prefs.LivePanels = on
+				for _, other in self.Panels do
+					other:Draw()
+				end
+				self:SavePrefs()
+			end,
+		})
+	end
+	panel:SetStatus(options.Status or "")
+	panel:Layout()
+	panel:Draw()
+	return panel
+end
+
+function Panel:Remember()
+	self.Window.Prefs[self.Key] = { X = self.X, Y = self.Y, Open = self.Open }
+	self.Window:SavePrefs()
+end
+
+function Panel:Place()
+	local screen = viewport()
+	local scale = Library.Scale
+	local width = self.Width * scale
+	local x = self.X or (self.Options.Side == "Right" and screen.X - width - 14 or 14)
+	local y = self.Y or self.Options.Y or 104
+	x = math.clamp(x, 0, math.max(0, screen.X - width))
+	y = math.clamp(y, 0, math.max(0, screen.Y - HEAD * scale))
+	self.Frame.Position = UDim2.fromOffset(math.round(x), math.round(y))
+	return math.max(HEAD, (screen.Y - y - 14) / scale)
+end
+
+function Panel:Layout(smooth)
+	local y = 0
+	for _, card in self.Cards do
+		if card.Shown then
+			card:Place(y)
+			y += card.Height + 6
+		end
+	end
+	self.Scroll.CanvasSize = UDim2.fromOffset(0, y + 2)
+	local room = self:Place()
+	local height = self.Open and y > 0 and math.min(HEAD + y + 2, room) or HEAD
+	local goal = { Size = UDim2.fromOffset(self.Width, height) }
+	if smooth or height ~= self.Height then
+		glide(self.Frame, smooth and 0.32 or 0.2, goal)
+	end
+	self.Height = height
+end
+
+function Panel:Refit()
+	if self.Queued then
+		return
+	end
+	self.Queued = true
+	task.defer(function()
+		self.Queued = false
+		if not Library.Unloaded and not self.Gone then
+			self:Layout()
+		end
+	end)
+end
+
+function Panel:Draw()
+	self.Frame.Visible = self.Shown and self.Window.Prefs.LivePanels ~= false
+end
+
+function Panel:SetVisible(visible)
+	self.Shown = visible and true or false
+	self:Draw()
+	return self
+end
+
+function Panel:SetOpen(open)
+	self.Open = open and true or false
+	tween(self.Arrow, 0.3, { Rotation = self.Open and 0 or 180 })
+	self:Layout(true)
+	self:Remember()
+	return self
+end
+
+function Panel:SetTitle(text)
+	self.TitleLabel.Text = tostring(text)
+	return self
+end
+
+function Panel:SetStatus(text, color)
+	text = tostring(text or "")
+	self.StatusLabel.Text = text
+	self.Dot.Visible = text ~= ""
+	self.TitleLabel.Position = UDim2.fromOffset(51, text == "" and 16 or 7)
+	if color then
+		role(self.Dot, "BackgroundColor3", color, 0.2)
+	end
+	return self
+end
+
+function Panel:Destroy()
+	self.Gone = true
+	local index = table.find(self.Window.Panels, self)
+	if index then
+		table.remove(self.Window.Panels, index)
+	end
+	self.Frame:Destroy()
+end
+
+function Panel:AddCard(title, picture)
+	local options = type(title) == "table" and title or { Title = title, Icon = picture }
+	local card = setmetatable({ Panel = self, Items = {}, Shown = true, Height = 0 }, PanelCard)
+	card.Frame = make("Frame", {
+		Name = options.Title or "Card",
+		Paint = { BackgroundColor3 = "Section" },
+		Parent = self.Scroll,
+	}, { corner(7), edge(0.95) })
+	card.Head = options.Title and 38 or 9
+	if options.Title then
+		if options.Icon then
+			panelTile(card.Frame, options.Icon, 23, UDim2.fromOffset(10, 8), options.Role)
+		end
+		card.TitleLabel = panelText(card.Frame, {
+			Position = UDim2.fromOffset(options.Icon and 42 or 11, 8),
+			Size = UDim2.new(1, options.Icon and -110 or -80, 0, 23),
+			FontFace = BOLD,
+			TextSize = 16,
+			Text = options.Title,
+		})
+		card.Badge = panelTag(card.Frame, {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -10, 0, 10),
+		})
+		drawTag(card.Badge, options.Badge, options.BadgeRole)
+	end
+	table.insert(self.Cards, card)
+	self:Refit()
+	return card
+end
+
+function PanelCard:Place(y)
+	local height = self.Head
+	for _, item in self.Items do
+		if item.Shown then
+			item.Frame.Position = UDim2.fromOffset(11, height)
+			height += item.Height
+		end
+	end
+	self.Height = height + 7
+	self.Frame.Position = UDim2.fromOffset(7, y)
+	self.Frame.Size = UDim2.new(1, -14, 0, self.Height)
+end
+
+function PanelCard:SetTitle(text)
+	if self.TitleLabel then
+		self.TitleLabel.Text = tostring(text)
+	end
+	return self
+end
+
+function PanelCard:SetBadge(text, color)
+	if self.Badge then
+		drawTag(self.Badge, text, color)
+	end
+	return self
+end
+
+function PanelCard:SetVisible(visible)
+	self.Shown = visible and true or false
+	self.Frame.Visible = self.Shown
+	self.Panel:Refit()
+	return self
+end
+
+function PanelCard:Destroy()
+	local index = table.find(self.Panel.Cards, self)
+	if index then
+		table.remove(self.Panel.Cards, index)
+	end
+	self.Frame:Destroy()
+	self.Panel:Refit()
+end
+
+function PanelItem:SetVisible(visible)
+	visible = visible and true or false
+	if self.Shown ~= visible then
+		self.Shown = visible
+		self.Frame.Visible = visible
+		self.Card.Panel:Refit()
+	end
+	return self
+end
+
+function PanelItem:Destroy()
+	local index = table.find(self.Card.Items, self)
+	if index then
+		table.remove(self.Card.Items, index)
+	end
+	self.Frame:Destroy()
+	self.Card.Panel:Refit()
+end
+
+local function panelItem(card, name, height)
+	local item = setmetatable({ Card = card, Height = height, Shown = true }, PanelItem)
+	item.Frame = make("Frame", {
+		Name = name,
+		Size = UDim2.new(1, -22, 0, height),
+		BackgroundTransparency = 1,
+		Parent = card.Frame,
+	})
+	table.insert(card.Items, item)
+	card.Panel:Refit()
+	return item
+end
+
+local function panelPair(parent, title, size, height)
+	local label = panelText(parent, {
+		Size = UDim2.new(0.5, 0, 0, height),
+		TextSize = size,
+		Text = title or "",
+	})
+	local right = make("Frame", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.new(0.75, 0, 0, height),
+		BackgroundTransparency = 1,
+		Parent = parent,
+	}, {
+		list(6, Enum.FillDirection.Horizontal, Enum.VerticalAlignment.Center, Enum.HorizontalAlignment.Right),
+	})
+	local function value(order, face, color)
+		return make("TextLabel", {
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromScale(0, 1),
+			FontFace = face,
+			TextSize = size,
+			LayoutOrder = order,
+			Paint = { TextColor3 = color },
+			Parent = right,
+		})
+	end
+	return label, value
+end
+
+function PanelCard:AddRow(title, value, color)
+	local item = panelItem(self, "Row", 22)
+	local label, addValue = panelPair(item.Frame, title, 15, 20)
+	local text = addValue(1, SEMIBOLD, color or "Text")
+	function item:Set(new, tint)
+		item.Value = new
+		text.Text = tostring(new)
+		if tint then
+			role(text, "TextColor3", tint, 0.2)
+		end
+		return item
+	end
+	function item:SetTitle(new)
+		label.Text = tostring(new)
+		return item
+	end
+	return item:Set(value or "")
+end
+
+function PanelCard:AddBar(options)
+	local small = options.Small
+	local color = options.Role or "Accent"
+	local item = panelItem(self, "Bar", small and 30 or 36)
+	local label, addValue = panelPair(item.Frame, options.Title, small and 14 or 15, 19)
+	local amount = addValue(1, small and SEMIBOLD or REGULAR, small and "Text" or "SubText")
+	local percent = not small and options.Percent ~= false and addValue(2, BOLD, color) or nil
+	local rail = make("Frame", {
+		Position = UDim2.fromOffset(0, small and 20 or 22),
+		Size = UDim2.new(1, 0, 0, small and 3 or 5),
+		Paint = { BackgroundColor3 = "Button" },
+		Parent = item.Frame,
+	}, { pill() })
+	local fill = make("Frame", {
+		Size = UDim2.fromScale(0, 1),
+		Paint = { BackgroundColor3 = color },
+		Parent = rail,
+	}, { pill(), shadow(small and 5 or 9, 0.45, 0, color) })
+	local mark = options.Mark
+		and make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.fromOffset(2, 12),
+			ZIndex = 3,
+			Paint = { BackgroundColor3 = "Text" },
+			Parent = rail,
+		})
+	item.Max = options.Max or 100
+	function item:Set(value, max)
+		item.Value, item.Max = tonumber(value) or 0, max or item.Max
+		local ratio = item.Max > 0 and math.clamp(item.Value / item.Max, 0, 1) or 0
+		fill.Visible = ratio > 0
+		tween(fill, 0.35, { Size = UDim2.fromScale(ratio, 1) })
+		if mark then
+			mark.Position = UDim2.fromScale(math.clamp(options.Mark / item.Max, 0, 1), 0.5)
+		end
+		if options.Format then
+			local ok, text = pcall(options.Format, item.Value, item.Max)
+			amount.Text = ok and tostring(text) or ""
+		else
+			amount.Text = `{commas(item.Value)} / {commas(item.Max)}`
+		end
+		amount.Visible = amount.Text ~= ""
+		if percent then
+			percent.Text = `{math.round(ratio * 100)}%`
+		end
+		return item
+	end
+	function item:SetTitle(new)
+		label.Text = tostring(new)
+		return item
+	end
+	function item:SetRole(new)
+		role(fill, "BackgroundColor3", new, 0.2)
+		for _, child in fill:GetChildren() do
+			if child:GetAttribute("Color") then
+				role(child, "Color", new)
+			end
+		end
+		if percent then
+			role(percent, "TextColor3", new, 0.2)
+		end
+		return item
+	end
+	return item:Set(options.Value or 0)
+end
+
+function PanelCard:AddTarget(options)
+	local item = panelItem(self, "Target", 70)
+	local border = stroke(options.Role or "Accent", 0.35)
+	local tile = make("Frame", {
+		Size = UDim2.fromOffset(62, 62),
+		Paint = { BackgroundColor3 = "Field" },
+		Parent = item.Frame,
+	}, { corner(8), border })
+	local title = panelText(item.Frame, {
+		Position = UDim2.fromOffset(73, 1),
+		Size = UDim2.new(1, -73, 0, 20),
+		FontFace = BOLD,
+		TextSize = 17,
+	})
+	local text = panelText(item.Frame, {
+		Position = UDim2.fromOffset(73, 21),
+		Size = UDim2.new(1, -73, 0, 17),
+		TextSize = 14,
+		Paint = { TextColor3 = "SubText" },
+	})
+	local tag = panelTag(item.Frame, { Position = UDim2.fromOffset(73, 42) })
+	local picture
+	function item:Set(new)
+		if new.Image or not picture then
+			if picture then
+				picture:Destroy()
+			end
+			local value = new.Image or "crosshair"
+			local drawn = type(value) == "string" and findIcon(value)
+			picture = icon(value, drawn and 34 or 62, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Role = "Accent",
+				Parent = tile,
+			})
+			corner(8).Parent = picture
+		end
+		if new.Title then
+			title.Text = tostring(new.Title)
+		end
+		if new.Text then
+			text.Text = tostring(new.Text)
+		end
+		if new.Role then
+			role(border, "Color", new.Role)
+		end
+		if new.Tag then
+			drawTag(tag, new.Tag, new.Role)
+		end
+		return item
+	end
+	drawTag(tag, nil)
+	return item:Set(options)
+end
+
+function PanelCard:AddTiles(tiles)
+	local perRow = tiles.Columns or math.min(#tiles, 6)
+	local rows = math.ceil(#tiles / perRow)
+	local item = panelItem(self, "Tiles", rows * 45 + 1)
+	item.Cells = {}
+	for index, options in tiles do
+		if type(index) ~= "number" then
+			continue
+		end
+		local column, row = (index - 1) % perRow, (index - 1) // perRow
+		local cell = make("Frame", {
+			Position = UDim2.new(column / perRow, column * 5 / perRow, 0, row * 45 + 2),
+			Size = UDim2.new(1 / perRow, -5 * (perRow - 1) / perRow, 0, 40),
+			Paint = { BackgroundColor3 = "Row" },
+			Parent = item.Frame,
+		}, { corner(6), edge(0.92) })
+		local named = options.Title and options.Title ~= ""
+		local value
+		if options.Icon then
+			value = icon(options.Icon, named and 18 or 24, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 0, 0, named and 14 or 20),
+				Role = options.Role or "Text",
+				Parent = cell,
+			})
+		else
+			value = panelText(cell, {
+				Position = UDim2.fromOffset(2, named and 4 or 10),
+				Size = UDim2.new(1, -4, 0, 19),
+				FontFace = BOLD,
+				TextSize = 17,
+				Text = tostring(options.Value or "-"),
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Paint = { TextColor3 = options.Role or "Text" },
+			})
+		end
+		if named then
+			panelText(cell, {
+				Position = UDim2.fromOffset(1, 23),
+				Size = UDim2.new(1, -2, 0, 13),
+				TextSize = 12,
+				Text = options.Title,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Paint = { TextColor3 = "SubText" },
+			})
+		end
+		item.Cells[options.Key or options.Title or index] = value
+	end
+	function item:Set(key, value, color)
+		local label = item.Cells[key]
+		if label then
+			if label:IsA("TextLabel") then
+				label.Text = tostring(value)
+			end
+			if color then
+				role(label, label:IsA("TextLabel") and "TextColor3" or "ImageColor3", color, 0.2)
+			end
+		end
+		return item
+	end
+	return item
 end
 
 return Library

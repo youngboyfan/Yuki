@@ -16,6 +16,7 @@ local Window = Library:CreateWindow({
 	Icon = "snowflake",
 	Game = "Blox Fruits",
 	Folder = "Yuki/BloxFruits",
+	Shape = "Wide",
 	ToggleKey = Enum.KeyCode.RightControl,
 	Player = {
 		Plan = "Free",
@@ -65,75 +66,32 @@ local Mastery = Session:AddProgress({
 	Max = 600,
 })
 
-local Live = Status:AddSection("Status")
-local StatusPanel = Live:AddStatusGrid({
+local StatusPanel = Status:AddSection("Status"):AddStatusGrid({
 	Title = "Live Status",
-	Columns = 3,
+	Columns = 2,
 	Items = {
 		{ Key = "session", Title = "session", Value = "0:00" },
 		{ Key = "features", Title = "features on", Value = "0" },
 		{ Key = "fps", Title = "fps", Value = "60" },
-		{ Key = "ping", Title = "ping", Value = "0 ms" },
-		{ Key = "players", Title = "players", Value = "1 / 50" },
-		{ Key = "level", Title = "level", Value = "1" },
+		{ Key = "players", Title = "players", Value = #game:GetService("Players"):GetPlayers() },
 	},
 })
 
-local Health = Status:AddSection("Player Stats")
-Health:AddStatBar("HealthBar", {
-	Title = "Health",
-	Value = 850,
-	Max = 1000,
-	Role = "Good",
-	Format = function(value, max)
-		return `{value} / {max}`
-	end,
-})
-Health:AddStatBar("StaminaBar", {
-	Title = "Stamina",
-	Value = 72,
-	Max = 100,
-	Role = "Accent",
-})
-Health:AddStatBar("EnergyBar", {
-	Title = "Cursed Energy",
-	Value = 0,
-	Max = 242,
-	Role = "Warn",
-})
-
-local Goals = Status:AddSection("Goals")
-Goals:AddLivePanel({
-	Title = "Progress",
-	Columns = 2,
+local RunTable = Status:AddSection("This Run"):AddTable({
+	Title = "Run Stats",
+	Headers = { "What", "So Far", "An Hour" },
 	Rows = {
-		{ Key = "power", Title = "Total Power", Value = "10.5" },
-		{ Key = "money", Title = "Money", Value = "$0" },
-		{ Key = "grade", Title = "Grade", Value = "D", Role = "Warn" },
-		{ Key = "bosses", Title = "Bosses Up", Value = "0" },
+		{ "Levels", "0", "0" },
+		{ "Bosses", "0", "0" },
+		{ "Yen", "0", "0" },
 	},
 })
-
-local Badges = Status:AddSection("Tags")
-Badges:AddBadge({
+Status:AddSection("Rank"):AddBadge({
 	Title = "Current Rank",
 	Tags = {
 		{ Text = "Special Grade", Role = "Accent" },
 		{ Text = "Max Level", Role = "Good" },
 		{ Text = "Boss", Role = "Danger" },
-	},
-})
-
-local RunLog = Status:AddSection("This Run")
-local RunTable = RunLog:AddTable({
-	Title = "Run Stats",
-	Headers = { "What", "So Far", "An Hour" },
-	Height = 110,
-	Rows = {
-		{ "Levels", "0", "0.0" },
-		{ "Bosses", "0", "0" },
-		{ "Yen", "0", "0" },
-		{ "Remnants", "0", "0" },
 	},
 })
 
@@ -148,6 +106,51 @@ local Rate = Status:AddSection("Performance"):AddGraph({
 local Activity = Status:AddSection("Activity"):AddLog({ Height = 180 })
 Activity:Push("Script loaded.", "good")
 
+local Live = Window:AddPanel("Auto Farm", { Icon = "swords", Status = "Waiting" })
+local Boss = Live:AddCard({ Title = "Target", Icon = "crosshair" })
+Boss:AddTarget({ Title = "Gorilla King", Text = "Level 25 - 6 studs", Tag = "Boss", Role = "Danger", Image = "crown" })
+local BossHealth = Boss:AddBar({ Title = "Health", Value = 1585, Max = 1585, Role = "Danger" })
+
+local You = Live:AddCard({ Title = "You", Icon = "user", Badge = "Lv 60" })
+local Health = You:AddBar({ Title = "Health", Value = 100, Max = 100, Role = "Good" })
+You:AddBar({ Title = "Stamina", Value = 72, Max = 100, Mark = 30 })
+You:AddBar({
+	Title = "Experience",
+	Value = 1,
+	Max = 1,
+	Role = "Warn",
+	Format = function()
+		return "Max level"
+	end,
+})
+You:AddTiles({
+	{ Icon = "swords", Role = "Accent" },
+	{ Icon = "zap" },
+	{ Icon = "flame" },
+	{ Icon = "shield" },
+	{ Icon = "heart" },
+})
+
+local Goals = Live:AddCard("Goals", "target")
+Goals:AddBar({ Title = "Mastery", Value = 340, Max = 600, Small = true })
+Goals:AddBar({ Title = "Fragments", Value = 1200, Max = 5000, Role = "Warn", Small = true })
+
+local Run = Live:AddCard("This Run", "trophy")
+local RunTime = Run:AddRow("Time", "0:00", "SubText")
+local RunKills = Run:AddRow("Enemies", 0)
+
+local Enemy = Window:AddPanel("Gorilla King", { Icon = "crown", Side = "Right", Width = 270, Status = "Boss" })
+local Grades = Enemy:AddCard({ Title = "Stats", Icon = "star", Badge = "B" })
+Grades:AddTiles({
+	{ Title = "HP", Value = "A", Role = "Good" },
+	{ Title = "ATK", Value = "B" },
+	{ Title = "DEF", Value = "C", Role = "Warn" },
+	{ Title = "SPD", Value = "D", Role = "Danger" },
+})
+local Fight = Enemy:AddCard("Fight", "activity")
+Fight:AddBar({ Title = "You hit", Value = 100, Role = "Good", Format = function() return "Slash" end })
+Fight:AddBar({ Title = "It hits", Value = 5, Role = "Danger", Format = function() return "Stomp" end })
+
 local Farming = Farm:AddSection("Auto Farm")
 Farming:AddToggle("AutoFarm", {
 	Title = "Auto Farm",
@@ -155,6 +158,7 @@ Farming:AddToggle("AutoFarm", {
 	Keybind = "F",
 	Callback = function(on)
 		Activity:Push(on and "Auto Farm started." or "Auto Farm stopped.", on and "info" or "warn")
+		Live:SetStatus(on and "Fighting Gorilla King" or "Waiting", on and "Good" or "SubText")
 	end,
 })
 Farming:AddDropdown("FarmMode", {
@@ -436,7 +440,7 @@ Server:AddToggle(
 	{ Title = "Stay Connected", Description = "Keeps you in the server while you are away.", Default = true }
 )
 
-Window:SelectTab(FarmSettings)
+Window:SelectTab(Status)
 Window:Load()
 
 local started, frames = os.clock(), 0
@@ -449,16 +453,32 @@ end)
 
 task.spawn(function()
 	while not Library.Unloaded do
-		Rate:Push(frames)
+		local fps = frames
 		frames = 0
+		Rate:Push(fps)
 		local seconds = math.floor(os.clock() - started)
 		Time:Set(string.format("%02d:%02d:%02d", seconds // 3600, seconds // 60 % 60, seconds % 60))
 		StatusPanel:SetValue("session", string.format("%d:%02d", seconds // 60, seconds % 60))
-		StatusPanel:SetValue("fps", tostring(math.round(frames > 0 and frames or 60)))
+		StatusPanel:SetValue("fps", fps)
 		if Library:Get("AutoFarm") then
 			Kills:Set(Kills.Value + 1)
 			Mastery:Set((Mastery.Value + 3) % 600)
-			StatusPanel:SetValue("features", tostring(Kills.Value))
+			BossHealth:Set(BossHealth.Value > 95 and BossHealth.Value - 95 or 1585)
+			RunKills:Set(Kills.Value)
+			RunTable:SetRow(2, { "Bosses", Kills.Value, math.round(Kills.Value / math.max(seconds, 1) * 3600) })
+		end
+		local on = 0
+		for _, element in Library.Flags do
+			if element.Kind == "Toggle" and element.Value then
+				on += 1
+			end
+		end
+		StatusPanel:SetValue("features", on)
+		RunTime:Set(string.format("%d:%02d", seconds // 60, seconds % 60))
+		local character = game:GetService("Players").LocalPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			Health:Set(math.round(humanoid.Health), math.round(humanoid.MaxHealth))
 		end
 		task.wait(1)
 	end
