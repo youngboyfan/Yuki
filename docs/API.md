@@ -1,17 +1,56 @@
 # API
 
+- [Key system](#key-system)
 - [Window](#window)
 - [Player card](#player-card)
 - [Tabs, categories and sections](#tabs-categories-and-sections)
 - [Shared options](#shared-options)
 - [Shared methods](#shared-methods)
 - [Controls](#controls)
+- [Live panels](#live-panels)
 - [Links](#links)
 - [Notifications and dialogs](#notifications-and-dialogs)
 - [Saving](#saving)
 - [Themes](#themes)
 - [Library](#library)
 - [Shortcuts](#shortcuts)
+
+## Key system
+
+Shows a gate screen before the window. Blocks until a valid key is entered.
+
+```lua
+Library:KeySystem({
+	Title = "My Hub",
+	Subtitle = "Enter your key to continue.",
+	Key = "SECRET-KEY-123",          -- string or list of strings
+	Placeholder = "Paste your key",
+	Image = "rbxassetid://12345",    -- optional banner image
+	Link = "https://discord.gg/...", -- optional link to get a key
+	LinkText = "Get a key",
+	ButtonText = "Redeem",
+	CorrectText = "Welcome!",
+	WrongText = "Invalid key.",
+	Callback = function(key)         -- optional, return false to reject
+		return key == fetchFromServer()
+	end,
+})
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `Title` | `"Key System"` | Heading of the gate screen |
+| `Subtitle` | `"Enter your key to continue."` | Description below the heading |
+| `Key` | none | A string or a list of accepted keys. Skipped when `Callback` is set |
+| `Callback` | none | Called with the entered key. Return `false` to reject |
+| `Placeholder` | `"Paste your key here"` | Input placeholder text |
+| `Image` | none | Banner image at the top |
+| `Link` | none | Copies this to clipboard when the link button is pressed |
+| `LinkText` | `"Get a key"` | Text of the link button |
+| `LinkCallback` | none | Called when the link is pressed |
+| `ButtonText` | `"Redeem"` | Submit button text |
+| `CorrectText` | `"Key accepted!"` | Shown on success |
+| `WrongText` | `"Invalid key."` | Shown on failure |
 
 ## Window
 
@@ -345,6 +384,94 @@ Main:AddImage({ Title = "Map", Image = 123456789, Height = 160, Crop = true })
 ```
 
 `:Set(image)` swaps it.
+
+## Live panels
+
+### StatBar
+
+An animated health/stamina/energy bar with a fill and percentage.
+
+```lua
+local Bar = Section:AddStatBar("HealthBar", {
+	Title = "Health",
+	Value = 850,
+	Max = 1000,
+	Role = "Good",          -- color role for the fill
+	Format = function(value, max, ratio)
+		return `{value} / {max}`
+	end,
+})
+Bar:Set(900, 1000)          -- value, optional new max
+```
+
+### StatusGrid
+
+A grid of stat cells, like the Zero Hub STATUS panel.
+
+```lua
+local Grid = Section:AddStatusGrid({
+	Title = "Live Status",
+	Columns = 3,
+	Items = {
+		{ Key = "session", Title = "session", Value = "0:00" },
+		{ Key = "fps", Title = "fps", Value = "60" },
+		{ Key = "ping", Title = "ping", Value = "0 ms" },
+	},
+})
+Grid:SetValue("fps", "144")
+```
+
+### LivePanel
+
+A card with key-value cells in a grid. Each cell has a large value and a smaller label.
+
+```lua
+local Panel = Section:AddLivePanel({
+	Title = "Progress",
+	Columns = 2,
+	RowHeight = 48,
+	Rows = {
+		{ Key = "power", Title = "Total Power", Value = "10.5" },
+		{ Key = "money", Title = "Money", Value = "$0", Role = "Warn" },
+	},
+})
+Panel:SetValue("power", "25.3")
+Panel:SetValue("money", "$50,000", "Good")
+```
+
+### Table
+
+A data table with headers and scrollable rows.
+
+```lua
+local Tbl = Section:AddTable({
+	Title = "Run Stats",
+	Headers = { "What", "So Far", "An Hour" },
+	Height = 110,
+	Rows = {
+		{ "Bosses", "5", "84" },
+		{ "Yen", "25,000", "422,535" },
+	},
+})
+Tbl:AddRow({ "Remnants", "4", "67" })
+Tbl:SetRow(1, { "Bosses", "6", "90" })
+Tbl:Clear()
+```
+
+### Badge
+
+Colored pill tags for ranks, grades and labels.
+
+```lua
+Section:AddBadge({
+	Title = "Current Rank",
+	Tags = {
+		{ Text = "Special Grade", Role = "Accent" },
+		{ Text = "Max Level", Role = "Good" },
+		{ Text = "Boss", Role = "Danger" },
+	},
+})
+```
 
 ## Links
 
