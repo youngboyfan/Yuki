@@ -7,7 +7,9 @@
 - [Shared options](#shared-options)
 - [Shared methods](#shared-methods)
 - [Controls](#controls)
-- [Live panels](#live-panels)
+- [Window shapes](#window-shapes)
+- [Floating panels](#floating-panels)
+- [Live sections](#live-sections)
 - [Links](#links)
 - [Notifications and dialogs](#notifications-and-dialogs)
 - [Saving](#saving)
@@ -385,7 +387,47 @@ Main:AddImage({ Title = "Map", Image = 123456789, Height = 160, Crop = true })
 
 `:Set(image)` swaps it.
 
-## Live panels
+## Window shapes
+
+```lua
+local Window = Library:CreateWindow({ Title = "My Script", Shape = "Wide" })
+Window:SetShape("Tabs")
+```
+
+| Shape | Layout |
+| --- | --- |
+| `Classic` | Sidebar and one column of sections. The default |
+| `Wide` | Sidebar and two columns |
+| `Tabs` | Pages in a bar across the top, two columns, no sidebar |
+| `Slim` | Small window with an icon sidebar |
+
+People can change it under UI Setting, and their choice is remembered. Two columns fall back to one when the window is too narrow. Sections go left and right in turn; pass `Side = "Left"` or `Side = "Right"` to `AddSection` to choose.
+
+## Floating panels
+
+Panels sit at the side of the screen and stay up while the window is hidden. Drag the header to move one, click it to fold it. Both are remembered.
+
+```lua
+local Panel = Window:AddPanel("Auto Farm", { Icon = "swords", Side = "Left", Status = "Waiting" })
+Panel:SetStatus("Fighting", "Good")
+
+local Card = Panel:AddCard({ Title = "You", Icon = "user", Badge = "Lv 60" })
+local Health = Card:AddBar({ Title = "Health", Value = 80, Max = 100, Role = "Good" })
+Health:Set(60)
+```
+
+`AddPanel` takes `Title`, `Icon`, `Status`, `Side`, `Width` (300), `Y`, `Open` and `Visible`. A panel has `SetTitle`, `SetStatus(text, role)`, `SetOpen`, `SetVisible` and `Destroy`. A card has `SetTitle`, `SetBadge(text, role)`, `SetVisible` and `Destroy`.
+
+| Card method | Options | Update with |
+| --- | --- | --- |
+| `AddTarget(options)` | `Title`, `Text`, `Tag`, `Image`, `Role` | `:Set({ Title = "..." })`, only what changed |
+| `AddBar(options)` | `Title`, `Value`, `Max`, `Role`, `Mark`, `Small`, `Percent`, `Format(value, max)` | `:Set(value, max)`, `:SetRole(role)` |
+| `AddRow(title, value, role)` | | `:Set(value, role)` |
+| `AddTiles(list)` | each `Title`, `Value`, `Icon`, `Role`, `Key`; `Columns` on the list | `:Set(key, value, role)` |
+
+Every item also has `SetVisible` and `Destroy`.
+
+## Live sections
 
 ### StatBar
 
@@ -406,7 +448,7 @@ Bar:Set(900, 1000)          -- value, optional new max
 
 ### StatusGrid
 
-A grid of stat cells, like the Zero Hub STATUS panel.
+A grid of small stat cells.
 
 ```lua
 local Grid = Section:AddStatusGrid({
@@ -441,7 +483,7 @@ Panel:SetValue("money", "$50,000", "Good")
 
 ### Table
 
-A data table with headers and scrollable rows.
+A data table with headers. It grows with its rows, or scrolls when `Height` is set.
 
 ```lua
 local Tbl = Section:AddTable({
